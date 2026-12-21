@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrozenStock – Manajemen Stok Frozen Food</title>
+<style>
+:root{--ink:#0e2a35;--bg:#f2f7f9;--line:#d5e2e8;--mut:#4d6a76;--red:#b83a2e;--redbg:#fbe4e1;--ok:#1f7a5c;--okbg:#dff3ea;--am:#b86e00;--ambg:#fdf0d8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header{background:var(--ink);color:#fff;padding:16px 20px 0}.top{max-width:1100px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px}
+h1{margin:0;font-size:26px}.sub{color:#cfe8f0;font-size:13px}h2{margin:0 0 10px;font-size:19px}
+nav{max-width:1100px;margin:12px auto 0;display:flex;gap:4px;overflow-x:auto}nav button{background:none;border:0;color:#cfe8f0;padding:10px 14px;cursor:pointer;border-radius:8px 8px 0 0;font:500 14px system-ui;white-space:nowrap}nav button.on{background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:20px}section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:18px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px;align-items:start}.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.stat b{display:block;font-size:26px}.stat span{color:var(--mut);font-size:13px}
+.w{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:var(--mut);font-weight:500;border-bottom:1px solid var(--line);padding:7px 9px;white-space:nowrap}td{padding:8px 9px;border-bottom:1px solid #edf3f5;vertical-align:top}.n{text-align:right}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}
+input,select,textarea{font:inherit;padding:8px;border:1px solid #b9ccd4;border-radius:7px;color:var(--ink);background:#fff}
+button.go{background:var(--ink);color:#fff;border:0;border-radius:7px;padding:10px 14px;cursor:pointer;font:500 14px system-ui;align-self:end}button.go:disabled{opacity:.4}
+button.lnk{background:none;border:0;color:var(--red);text-decoration:underline;cursor:pointer;font:inherit;padding:0}button.out{background:none;border:1px solid #6d8c98;color:#cfe8f0;border-radius:7px;padding:6px 12px;cursor:pointer}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap}.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--ambg);color:var(--am)}.bad{background:var(--redbg);color:var(--red)}.info{background:#e1eef4;color:#1d5d78}
+.msg{padding:10px 14px;border-radius:8px;margin-bottom:14px}.msg.e{background:var(--redbg);color:var(--red)}.msg.s{background:var(--okbg);color:var(--ok)}.emp{color:var(--mut)}
+.login{max-width:380px;margin:40px auto}.login form{grid-template-columns:1fr}.who{display:flex;gap:10px;align-items:center;font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="top"><div><h1>FrozenStock</h1><div class="sub">Stok frozen food per batch</div></div><div class="who" id="who"></div></div><nav id="nav"></nav></header>
+<main id="view"></main>
+<script>
+let D=null,ME=null,tab='dash',cart=[],msg=null,pelanggan='',bayar='Cash',lastUser='';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n).toLocaleString('id-ID');
+const tgl=s=>new Date(s.slice(0,10)+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+const dl=e=>Math.round((new Date(e+'T00:00:00')-new Date(new Date().toDateString()))/864e5);
+const F=e=>{e.preventDefault();return Object.fromEntries(new FormData(e.target))};
+const owner=()=>ME&&ME.role==='Owner';
+const T=(h,r,n=[])=>`<div class="w"><table><tr>${h.map((x,i)=>`<th class="${n.includes(i)?'n':''}">${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map((c,i)=>`<td class="${n.includes(i)?'n':''}">${c}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${h.length}" class="emp">Belum ada data.</td></tr>`}</table></div>`;
+const opt=(a,v,t,sel)=>a.map(x=>`<option value="${x[v]}"${String(x[v])===String(sel)?' selected':''}>${esc(typeof t==='function'?t(x):x[t])}</option>`).join('');
+const pill=e=>{const d=dl(e);return d<0?'<span class="pill bad">Kedaluwarsa</span>':d<=30?`<span class="pill warn">${d} hari lagi</span>`:`<span class="pill ok">${d} hari lagi</span>`};
+async function api(u,m,b){
+  const r=await fetch(u,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&u!=='/api/login'){ME=null;D=null;draw();throw new Error(j.error||'Silakan login lagi.')}
+  if(!r.ok)throw new Error(j.error||'Gagal');
+  return j;
+}
+async function load(){D=await api('/api/data');draw()}
+async function aksi(fn,ok){try{await fn();msg=['s',ok];await load()}catch(e){msg=['e',e.message];draw()}}
+async function masuk(e){const b=F(e);lastUser=b.username;try{ME=await api('/api/login','POST',b);msg=null;tab='dash';await load()}catch(x){msg=['e',x.message];draw()}}
+async function keluar(){await api('/api/logout','POST');ME=null;D=null;cart=[];msg=null;draw()}
+const M=()=>msg?`<div class="msg ${msg[0]}">${esc(msg[1])}</div>`:'';
+const V={
+dash(){
+  const act=D.batch.filter(b=>b.available_quantity>0),soon=act.filter(b=>dl(b.expiration_date)<=30);
+  const low=D.produk.filter(p=>Number(p.total_stok)<=p.minimum_stock);
+  return `<div class="st"><div class="stat"><b>${D.produk.reduce((t,p)=>t+Number(p.total_stok),0)}</b><span>Total stok layak jual</span></div><div class="stat"><b>${act.length}</b><span>Batch masih ada isinya</span></div><div class="stat"><b>${soon.length}</b><span>Batch kedaluwarsa ≤ 30 hari</span></div><div class="stat"><b>${low.length}</b><span>Produk di bawah stok minimum</span></div></div>
+  <div class="g"><section><h2>Jual duluan</h2>${T(['Produk','Batch','Sisa','Stok'],soon.map(b=>[esc(b.product_name),esc(b.batch_number),pill(b.expiration_date),b.available_quantity]),[3])}</section>
+  <section><h2>Stok menipis</h2>${T(['Produk','Stok','Minimum'],low.map(p=>[esc(p.product_name),`<span class="pill bad">${p.total_stok}</span>`,p.minimum_stock]),[1,2])}</section></div>
+  <section><h2>Stok per produk</h2>${T(['Produk','Kategori','Harga jual','Stok layak jual','Minimum','Status'],D.produk.map(p=>[esc(p.product_name),esc(p.category_name),rp(p.selling_price),`${p.total_stok} ${esc(p.unit_name)}`,p.minimum_stock,Number(p.total_stok)<=p.minimum_stock?'<span class="pill bad">Perlu restock</span>':'<span class="pill ok">Aman</span>']),[2,3,4])}</section>`;
+},
+batch(){return `<section><h2>Semua batch (urut kedaluwarsa)</h2>${T(['Produk','Batch','Gudang','Produksi','Kedaluwarsa','Status','Tersedia'],D.batch.map(b=>[esc(b.product_name),esc(b.batch_number),esc(b.warehouse_name),b.production_date?tgl(b.production_date):'-',tgl(b.expiration_date),b.available_quantity>0?pill(b.expiration_date):'<span class="pill info">Habis</span>',`${b.available_quantity} / ${b.initial_quantity}`]),[6])}</section>`},
+jual(){
+  const tot=cart.reduce((t,c)=>t+c.qty*c.harga,0);
+  return `${M()}<div class="g"><section><h2>Penjualan baru</h2>
+  <form onsubmit="tambah(event)"><label>Produk<select name="pid">${opt(D.produk,'product_id',p=>`${p.product_name} – ${rp(p.selling_price)} (stok ${p.total_stok})`)}</select></label><label>Jumlah<input name="qty" type="number" min="1" value="1" required></label><button class="go">Tambah ke keranjang</button></form>
+  ${cart.length?T(['Produk','Jumlah','Subtotal',''],cart.map((c,i)=>[esc(c.nama),c.qty,rp(c.qty*c.harga),`<button class="lnk" onclick="cart.splice(${i},1);draw()">Hapus</button>`]),[1,2]):'<p class="emp">Keranjang masih kosong.</p>'}
+  <form onsubmit="simpanJual(event)" style="margin-top:12px"><label>Pelanggan<select name="c" onchange="pelanggan=this.value"><option value="">Umum</option>${opt(D.pelanggan,'customer_id','customer_name',pelanggan)}</select></label><label>Pembayaran<select name="p" onchange="bayar=this.value">${['Cash','Transfer','QRIS','Debit'].map(x=>`<option${x===bayar?' selected':''}>${x}</option>`).join('')}</select></label><button class="go"${cart.length?'':' disabled'}>Simpan ${tot?rp(tot):''}</button></form>
+  <p class="emp">Stok diambil otomatis dari batch yang paling cepat kedaluwarsa.</p></section>
+  <section><h2>Riwayat penjualan</h2>${T(['No','Tanggal','Pelanggan','Kasir','Item','Total','Status',''],D.penjualan.map(s=>[`#${s.sales_id}`,tgl(s.tanggal),esc(s.pelanggan),esc(s.kasir),(s.items||[]).map(i=>`${esc(i.produk)} ×${i.qty} (${esc(i.batch)})`).join('<br>'),rp(s.total_amount),s.sales_status==='Cancelled'?'<span class="pill bad">Dibatalkan</span>':'<span class="pill ok">Selesai</span>',s.sales_status!=='Cancelled'&&owner()?`<button class="lnk" onclick="batal(${s.sales_id})">Batalkan</button>`:'']),[5])}</section></div>`;
+},
+beli(){return `${M()}<div class="g"><section><h2>Terima barang dari supplier</h2><form onsubmit="simpanBeli(event)">
+  <label>Supplier<select name="supplier_id">${opt(D.supplier,'supplier_id','supplier_name')}</select></label><label>Gudang<select name="warehouse_id">${opt(D.gudang,'warehouse_id','warehouse_name')}</select></label>
+  <label>Produk<select name="product_id">${opt(D.produk,'product_id','product_name')}</select></label><label>Nomor batch<input name="batch_number" required></label>
+  <label>Tgl produksi<input name="production_date" type="date"></label><label>Tgl kedaluwarsa<input name="expiration_date" type="date" required></label>
+  <label>Jumlah<input name="quantity" type="number" min="1" required></label><label>Harga beli<input name="purchase_price" type="number" min="0" required></label><button class="go">Simpan pembelian</button></form></section>
+  <section><h2>Riwayat pembelian</h2>${T(['No','Tanggal','Supplier','Petugas','Item','Total','Status'],D.pembelian.map(o=>[`#${o.purchase_id}`,tgl(o.tanggal),esc(o.supplier_name),esc(o.petugas),(o.items||[]).map(i=>`${esc(i.produk)} ×${i.qty} @${rp(i.harga)} (${esc(i.batch)})`).join('<br>'),rp(o.total_amount),`<span class="pill ok">${esc(o.purchase_status)}</span>`]),[5])}</section></div>`},
+riwayat(){return `<section><h2>Riwayat pergerakan stok</h2>${T(['Waktu','Produk','Batch','Jenis','Jumlah','Keterangan','Oleh'],D.riwayat.map(m=>[tgl(m.tanggal)+' '+m.tanggal.slice(11),esc(m.product_name),esc(m.batch_number),`<span class="pill ${m.movement_type==='IN'?'ok':m.movement_type==='OUT'?'info':'warn'}">${m.movement_type}</span>`,m.quantity,esc(m.description),esc(m.oleh)]),[4])}</section>`},
+master(){
+  const o=owner();
+  return `${M()}<div class="g"><section><h2>Pelanggan</h2><form onsubmit="kirim(event,'/api/pelanggan','Pelanggan ditambahkan.')"><label>Nama<input name="customer_name" required></label><label>Telepon<input name="phone"></label><label>Email<input name="email" type="email"></label><label>Alamat<input name="address"></label><button class="go">Tambah pelanggan</button></form>${T(['ID','Nama','Telepon','Alamat'],D.pelanggan.map(c=>[c.customer_id,esc(c.customer_name),esc(c.phone||'-'),esc(c.address||'-')]))}</section>
+  ${o?`<section><h2>Supplier</h2><form onsubmit="kirim(event,'/api/supplier','Supplier ditambahkan.')"><label>Nama<input name="supplier_name" required></label><label>Telepon<input name="phone"></label><label>Email<input name="email" type="email"></label><label>Alamat<input name="address"></label><button class="go">Tambah supplier</button></form>${T(['ID','Nama','Telepon','Alamat',''],D.supplier.map(s=>[s.supplier_id,esc(s.supplier_name),esc(s.phone||'-'),esc(s.address||'-'),`<button class="lnk" onclick="hapus('/api/supplier/${s.supplier_id}','Hapus supplier ${esc(s.supplier_name)}?')">Hapus</button>`]))}</section>
+  <section><h2>Produk baru</h2><form onsubmit="kirim(event,'/api/produk','Produk ditambahkan.')"><label>Nama produk<input name="product_name" required></label><label>Merek<input name="brand"></label><label>Harga jual<input name="selling_price" type="number" min="0" required></label><label>Stok minimum<input name="minimum_stock" type="number" min="0" value="10"></label><label>Kategori<select name="category_id">${opt(D.kategori,'category_id','category_name')}</select></label><label>Satuan<select name="unit_id">${opt(D.satuan,'unit_id','unit_name')}</select></label><label>Deskripsi<input name="description"></label><button class="go">Tambah produk</button></form>${T(['ID','Produk','Kategori','Harga jual','Minimum'],D.produk.map(p=>[p.product_id,esc(p.product_name),esc(p.category_name),rp(p.selling_price),p.minimum_stock]),[3,4])}</section>`:''}</div>`;
+},
+user(){return `${M()}<div class="g"><section><h2>Tambah pengguna</h2><form onsubmit="kirim(event,'/api/pengguna','Pengguna ditambahkan.')"><label>Nama lengkap<input name="full_name" required></label><label>Username<input name="username" required autocomplete="off"></label><label>Password (min 6)<input name="password" type="password" minlength="6" required autocomplete="new-password"></label><label>Peran<select name="role_id">${opt(D.role,'role_id','role_name',2)}</select></label><label>Email<input name="email" type="email"></label><label>Telepon<input name="phone"></label><button class="go">Simpan pengguna</button></form></section>
+  <section><h2>Daftar pengguna</h2>${T(['Nama','Username','Peran','Email',''],D.pengguna.map(u=>[esc(u.full_name),esc(u.username),`<span class="pill ${u.role_name==='Owner'?'warn':'info'}">${esc(u.role_name)}</span>`,esc(u.email||'-'),u.user_id===ME.id?'(kamu)':`<button class="lnk" onclick="hapus('/api/pengguna/${u.user_id}','Hapus akun ${esc(u.username)}?')">Hapus</button>`]))}</section></div>`}
+};
+const TABS=[['dash','Dashboard'],['batch','Batch & kedaluwarsa'],['jual','Penjualan'],['beli','Pembelian',1],['riwayat','Riwayat stok'],['master','Data master'],['user','Pengguna',1]];
+function tambah(e){const b=F(e),p=D.produk.find(x=>x.product_id==b.pid);cart.push({pid:p.product_id,nama:p.product_name,qty:Number(b.qty),harga:Number(p.selling_price)});msg=null;draw()}
+function simpanJual(e){e.preventDefault();aksi(async()=>{await api('/api/penjualan','POST',{customer_id:pelanggan,payment_method:bayar,items:cart.map(c=>({product_id:c.pid,quantity:c.qty}))});cart=[]},'Penjualan tersimpan ke database.')}
+function simpanBeli(e){const b=F(e);aksi(()=>api('/api/pembelian','POST',{supplier_id:b.supplier_id,warehouse_id:b.warehouse_id,items:[b]}),'Pembelian tersimpan ke database.')}
+function kirim(e,u,ok){const b=F(e);aksi(()=>api(u,'POST',b),ok)}
+function hapus(u,t){if(confirm(t))aksi(()=>api(u,'DELETE'),'Data dihapus.')}
+function batal(id){if(confirm('Batalkan penjualan #'+id+'?'))aksi(()=>api('/api/penjualan/'+id+'/batal','POST'),'Penjualan dibatalkan, stok dikembalikan.')}
+function draw(){
+  if(!ME){$('#nav').innerHTML='';$('#who').innerHTML='';$('#view').innerHTML=`<section class="login"><h2>Masuk</h2>${M()}<form onsubmit="masuk(event)"><label>Username<input name="username" value="${esc(lastUser)}" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="go">Masuk</button></form></section>`;return}
+  if(!D){$('#view').innerHTML='<p class="emp">Memuat data…</p>';return}
+  const t=TABS.filter(x=>!x[2]||owner());if(!t.some(x=>x[0]===tab))tab='dash';
+  $('#who').innerHTML=`<span>${esc(ME.nama)} <span class="pill info">${esc(ME.role)}</span></span><button class="out" onclick="load()">Muat ulang data</button><button class="out" onclick="keluar()">Keluar</button>`;
+  $('#nav').innerHTML=t.map(x=>`<button class="${x[0]===tab?'on':''}" onclick="tab='${x[0]}';msg=null;draw()">${x[1]}</button>`).join('');
+  $('#view').innerHTML=V[tab]();
+}
+api('/api/me').then(u=>{ME=u;if(u)return load();draw()}).catch(draw);
+</script>
+</body>
+</html>
